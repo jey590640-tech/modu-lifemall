@@ -68,7 +68,8 @@ if (!nickname) { alert("닉네임을 입력해 주세요."); return; }
 const phone4 = reservationForm.querySelector('input[placeholder="전화번호 끝 4자리"]').value.trim();
 if (!/^[0-9]{4}$/.test(phone4)) { alert("전화번호 끝 4자리를 숫자로 입력해 주세요."); return; }  
 const totalPrice = 13900 * quantity;
-alert("예약 총금액: " + totalPrice.toLocaleString("ko-KR") + "원 (아직 실제 예약은 저장되지 않았습니다.)");});
+alert("예약 총금액: " + totalPrice.toLocaleString("ko-KR") + "원 (아직 실제 예약은 저장되지 않았습니다.)");
+});
 </script>  
 </body>
 </html>
