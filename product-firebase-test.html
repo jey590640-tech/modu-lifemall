@@ -48,6 +48,8 @@ const productRef = collection(db, "products");
 const productSnap = await getDocs(productRef);
 console.log("상품 조회 결과:", productSnap.size);
 
+let productPrice = 0;
+productPrice = Number(productSnap.docs[0].data().price);
 productSnap.forEach((item) => { const p = item.data();document.querySelector("main").dataset.stock = p.stock; document.querySelector("main").innerHTML = `<h2>${p.name}</h2><p>판매가격: ${Number(p.price).toLocaleString("ko-KR")}원</p><p>재고: ${p.stock}개</p><button type="button">예약하기</button>`; });
 const reservationForm = document.createElement("div");
 reservationForm.style.display = "none";
@@ -67,7 +69,7 @@ const nickname = reservationForm.querySelector('input[placeholder="닉네임"]')
 if (!nickname) { alert("닉네임을 입력해 주세요."); return; }
 const phone4 = reservationForm.querySelector('input[placeholder="전화번호 끝 4자리"]').value.trim();
 if (!/^[0-9]{4}$/.test(phone4)) { alert("전화번호 끝 4자리를 숫자로 입력해 주세요."); return; }  
-const totalPrice = 13900 * quantity;
+const totalPrice = productPrice * quantity;
 alert("예약 총금액: " + totalPrice.toLocaleString("ko-KR") + "원 (아직 실제 예약은 저장되지 않았습니다.)");
 const reservationData = { nickname, phone4, quantity, totalPrice };
 console.log("예약정보 확인:", reservationData);
