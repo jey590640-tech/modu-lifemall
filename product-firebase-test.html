@@ -70,16 +70,42 @@ if (!nickname) { alert("닉네임을 입력해 주세요."); return; }
 const phone4 = reservationForm.querySelector('input[placeholder="전화번호 끝 4자리"]').value.trim();
 if (!/^[0-9]{4}$/.test(phone4)) { alert("전화번호 끝 4자리를 숫자로 입력해 주세요."); return; }  
 const totalPrice = productPrice * quantity;
-alert("예약 총금액: " + totalPrice.toLocaleString("ko-KR") + "원 (아직 실제 예약은 저장되지 않았습니다.)");
-const reservationData = { nickname, phone4, quantity, totalPrice };
-reservationData.paymentStatus = "입금대기";  
-console.log("예약정보 확인:", reservationData);
-console.log("예약정보 준비 완료");
-console.log("예약정보 저장 기능 준비 중");
-console.log("예약정보 저장 전 안전 점검");
-console.log("예약 저장 기능은 보안 설정 후 연결합니다.");
-alert("예약 신청 내용을 확인했습니다. 실제 예약 저장은 아직 준비 중입니다.");  
-});
+const saveButton = reservationForm.querySelector("button");
+saveButton.disabled = true;
+
+(async () => {
+  try {
+    const { getAuth } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js");
+    const { addDoc, serverTimestamp } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js");
+
+    const auth = getAuth(app);
+    await auth.authStateReady();
+
+    if (!auth.currentUser) {
+      alert("관리자 로그인 후 시험해 주세요.");
+      return;
+    }
+
+    const product = productSnap.docs[0].data();
+
+    await addDoc(collection(db, "reservations"), {
+      customerName: nickname,
+      phoneLast4: phone4,
+      productName: product.name,
+      quantity: quantity,
+      amount: totalPrice,
+      paymentStatus: "입금대기",
+      pickupStatus: "미수령",
+      createdAt: serverTimestamp()
+    });
+
+    alert("예약 저장 완료! 총금액: " + totalPrice.toLocaleString("ko-KR") + "원");
+  } catch (error) {
+    alert("예약 저장 실패: " + error.message);
+  } finally {
+    saveButton.disabled = false;
+  }
+})();});
 </script>  
 </body>
 </html>
