@@ -72,6 +72,7 @@ if (!/^[0-9]{4}$/.test(phone4)) { alert("전화번호 끝 4자리를 숫자로 �
 const totalPrice = productPrice * quantity;
 alert("예약 총금액: " + totalPrice.toLocaleString("ko-KR") + "원 (아직 실제 예약은 저장되지 않았습니다.)");
 const reservationData = { nickname, phone4, quantity, totalPrice };
+reservationData.paymentStatus = "입금대기";  
 console.log("예약정보 확인:", reservationData);
 console.log("예약정보 준비 완료");
 console.log("예약정보 저장 기능 준비 중");
