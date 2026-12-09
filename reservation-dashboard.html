@@ -1,4 +1,5 @@
- <!DOCTYPE html>
+
+<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -6,76 +7,185 @@
 <title>모두의 라이프몰 예약관리</title>
 <style>
 body{font-family:Arial,sans-serif;background:#f3f5f8;margin:0;padding:20px;color:#222}
-main{max-width:900px;margin:auto;background:white;padding:24px;border-radius:14px}
-h1{color:#1768bd}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:10px;text-align:left}th{background:#edf4fc}.notice{padding:14px;background:#fff6e5;border-radius:8px}
+main{max-width:1100px;margin:auto;background:white;padding:24px;border-radius:14px}
+h1{color:#1768bd}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #ddd;padding:10px;text-align:left}
+th{background:#edf4fc}
+.notice{padding:14px;background:#fff6e5;border-radius:8px}
+button{background:#1768bd;color:white;border:0;border-radius:6px;padding:9px;cursor:pointer;margin-top:5px}
+button:disabled{background:#999;cursor:default}
+.done{color:#16803c;font-weight:bold}
+.scroll{overflow-x:auto}
 </style>
 </head>
 <body>
 <main>
 <h1>모두의 라이프몰 예약관리</h1>
-<p class="notice">관리자 전용 예약 현황입니다. 예약정보는 관리자 로그인 후 표시됩니다.</p>
-<h2>예약 현황</h2>
+<p class="notice" id="notice">관리자 인증 확인 중입니다.</p>
 <div id="admin-only" hidden>
-<!-- 관리자 인증 전에는 예약정보를 표시하지 않습니다 -->
- 
-<table><thead><tr><th>예약자</th><th>전화번호 끝 4자리</th><th>상품</th><th>수량</th><th>금액</th><th>입금</th><th>수령</th></tr></thead><tbody><tr><td colspan="7">관리자 인증 및 예약정보 연결 전입니다.</td></tr></tbody></table>
+<h2>예약 현황</h2>
+<div class="scroll">
+<table>
+<thead>
+<tr>
+<th>예약자</th>
+<th>전화번호 끝 4자리</th>
+<th>상품</th>
+<th>수량</th>
+<th>금액</th>
+<th>입금</th>
+<th>수령</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
 </div>
 </main>
 <script type="module">
-// Firebase 연결 준비
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-// 관리자 로그인 상태 확인 준비
+import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, collection, getDocs, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
 const firebaseConfig = {
-    apiKey: "AIzaSyBCCgUBCuVyV6foO-Fn36HxktnKytK7hcc",
-    authDomain: "modu-lifemall.firebaseapp.com",
-    projectId: "modu-lifemall",
-    storageBucket: "modu-lifemall.firebasestorage.app",
-    messagingSenderId: "292905385866",
-    appId: "1:292905385866:web:0cc50da9d5ddb8bf02d273"
-  };
- const app = initializeApp(firebaseConfig); 
-const auth = getAuth();
-const db = getFirestore();
-const reservationsRef = collection(db, "reservations");
-onAuthStateChanged(auth, async (user) => {
-if (!user) return;
-if (user.uid !== "VDBMg4PIuRZzvRLOjnzTmlqyhC22") return; 
-const snapshot = await getDocs(reservationsRef);
-console.log("예약 건수:", snapshot.size);
+apiKey: "AIzaSyBCCgUBCuVyV6foO-Fn36HxktnKytK7hcc",
+authDomain: "modu-lifemall.firebaseapp.com",
+projectId: "modu-lifemall",
+storageBucket: "modu-lifemall.firebasestorage.app",
+messagingSenderId: "292905385866",
+appId: "1:292905385866:web:0cc50da9d5ddb8bf02d273"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const adminUID = "VDBMg4PIuRZzvRLOjnzTmlqyhC22";
+const reservationsRef = collection(db,"reservations");
 const tbody = document.querySelector("tbody");
-tbody.replaceChildren();
-snapshot.forEach((doc) => { 
-const data = doc.data();
-const row = document.createElement("tr");
+const panel = document.getElementById("admin-only");
+const notice = document.getElementById("notice");
+let generation = 0;
+
+function isAdmin(){
+return auth.currentUser?.uid === adminUID;
+}
+
+function addCell(row,value){
 const cell = document.createElement("td");
-cell.textContent = data.customerName || "-";
+cell.textContent = value;
 row.appendChild(cell);
-const phoneCell = document.createElement("td");
-phoneCell.textContent = data.phoneLast4 || "-";
-row.appendChild(phoneCell);
-const productCell = document.createElement("td");
-productCell.textContent = data.productName || "-";
-row.appendChild(productCell);
-const quantityCell = document.createElement("td");
-quantityCell.textContent = data.quantity ?? "-";
-row.appendChild(quantityCell);
-const amountCell = document.createElement("td");
-amountCell.textContent = data.amount ?? "-";
-row.appendChild(amountCell);
-const paymentCell = document.createElement("td");
-paymentCell.textContent = data.paymentStatus || "미확인";
-row.appendChild(paymentCell);
-const pickupCell = document.createElement("td");
-pickupCell.textContent = data.pickupStatus || "미수령";
-row.appendChild(pickupCell);
+return cell;
+}
+
+function addButton(cell,label,action,disabled=false){
+const button = document.createElement("button");
+button.textContent = label;
+button.disabled = disabled;
+button.addEventListener("click",async()=>{
+button.disabled = true;
+try{
+await action();
+}catch(error){
+alert("처리 실패: "+error.message);
+}finally{
+button.disabled = disabled;
+}
+});
+cell.appendChild(document.createElement("br"));
+cell.appendChild(button);
+}
+
+async function changeStatus(ref,field,value,message){
+if(!isAdmin()) return;
+if(!confirm(message)) return;
+
+await runTransaction(db,async(transaction)=>{
+const snapshot = await transaction.get(ref);
+if(!snapshot.exists()) throw new Error("예약정보가 없습니다.");
+const data = snapshot.data();
+
+if(field === "pickupStatus" && data.paymentStatus !== "입금완료"){
+throw new Error("입금확인이 먼저 필요합니다.");
+}
+
+transaction.update(ref,{[field]:value});
+});
+
+await loadReservations();
+}
+
+async function loadReservations(){
+const current = ++generation;
+if(!isAdmin()) return;
+
+try{
+const snapshot = await getDocs(reservationsRef);
+if(!isAdmin() || current !== generation) return;
+
+tbody.replaceChildren();
+
+snapshot.forEach((record)=>{
+const data = record.data();
+const row = document.createElement("tr");
+
+addCell(row,data.customerName || "-");
+addCell(row,data.phoneLast4 || "-");
+addCell(row,data.productName || "-");
+addCell(row,data.quantity ?? "-");
+addCell(row,typeof data.amount === "number" ? data.amount.toLocaleString("ko-KR")+"원" : "-");
+
+const paid = data.paymentStatus === "입금완료";
+const picked = data.pickupStatus === "수령완료";
+
+const paymentCell = addCell(row,data.paymentStatus || "미확인");
+
+if(paid){
+paymentCell.className = "done";
+}else{
+addButton(paymentCell,"입금확인",()=>changeStatus(
+record.ref,"paymentStatus","입금완료",
+"실제 입금 내역을 확인하셨습니까?"
+),typeof data.amount !== "number" || data.amount <= 0);
+}
+
+const pickupCell = addCell(row,data.pickupStatus || "미수령");
+
+if(picked){
+pickupCell.className = "done";
+}else{
+addButton(pickupCell,"수령완료",()=>changeStatus(
+record.ref,"pickupStatus","수령완료",
+"고객에게 상품을 전달하셨습니까?"
+),!paid);
+}
+
 tbody.appendChild(row);
-}); 
-document.getElementById("admin-only").hidden = false;
-}); 
- 
-</script> 
+});
+
+panel.hidden = false;
+notice.textContent = "관리자 전용 · 전체 예약 "+snapshot.size+"건";
+
+}catch(error){
+if(current !== generation) return;
+panel.hidden = true;
+tbody.replaceChildren();
+notice.textContent = "예약 조회 실패: "+error.message;
+}
+}
+
+onAuthStateChanged(auth,(user)=>{
+generation++;
+panel.hidden = true;
+tbody.replaceChildren();
+
+if(!user || user.uid !== adminUID){
+notice.textContent = "관리자 로그인이 필요합니다.";
+return;
+}
+
+loadReservations();
+});
+</script>
 </body>
 </html>
