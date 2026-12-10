@@ -26,6 +26,16 @@ button:disabled{background:#999;cursor:default}
 <div id="admin-only" hidden>
 <h2>예약 현황</h2>
 <div style="margin-bottom:15px">
+<label for="statusFilter">예약 상태 검색</label>
+<select id="statusFilter">
+<option value="all">전체 예약</option>
+<option value="unpaid">입금대기·미확인</option>
+<option value="paid">입금완료</option>
+<option value="waiting">입금완료 후 미수령</option>
+<option value="picked">수령완료</option>
+</select>
+</div>  
+<div style="margin-bottom:15px">
 <label for="phoneSearch">전화번호 끝 4자리 검색</label>
 <input id="phoneSearch" type="text" inputmode="numeric" maxlength="4" placeholder="예: 5678">
 <button id="clearSearch" type="button">전체보기</button>
@@ -74,19 +84,37 @@ let generation = 0;
 const phoneSearch = document.getElementById("phoneSearch");
 const clearSearch = document.getElementById("clearSearch");
 
+const statusFilter = document.getElementById("statusFilter");
+
 function filterReservations(){
   const keyword = phoneSearch.value.replace(/\D/g,"").slice(0,4);
   phoneSearch.value = keyword;
+  const status = statusFilter.value;
+
   for(const row of tbody.rows){
-    row.hidden = keyword !== "" &&
-      row.cells[1].textContent.trim() !== keyword;
+    const phone = row.cells[1].textContent.trim();
+    const paid = row.cells[5].textContent.trim() === "입금완료";
+    const picked = row.cells[6].textContent.trim() === "수령완료";
+
+    const phoneMatch = keyword === "" || phone === keyword;
+
+    const statusMatch =
+      status === "all" ||
+      (status === "unpaid" && !paid) ||
+      (status === "paid" && paid) ||
+      (status === "waiting" && paid && !picked) ||
+      (status === "picked" && picked);
+
+    row.hidden = !(phoneMatch && statusMatch);
   }
 }
 
 phoneSearch.addEventListener("input",filterReservations);
+statusFilter.addEventListener("change",filterReservations);
 
 clearSearch.addEventListener("click",()=>{
   phoneSearch.value = "";
+  statusFilter.value = "all";
   filterReservations();
 });  
 
