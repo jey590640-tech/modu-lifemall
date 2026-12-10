@@ -25,7 +25,12 @@ button:disabled{background:#999;cursor:default}
 <p class="notice" id="notice">관리자 인증 확인 중입니다.</p>
 <div id="admin-only" hidden>
 <h2>예약 현황</h2>
-<div class="scroll">
+<div style="margin-bottom:15px">
+<label for="phoneSearch">전화번호 끝 4자리 검색</label>
+<input id="phoneSearch" type="text" inputmode="numeric" maxlength="4" placeholder="예: 5678">
+<button id="clearSearch" type="button">전체보기</button>
+</div>
+  <div class="scroll">
 <table>
 <thead>
 <tr>
@@ -66,6 +71,24 @@ const tbody = document.querySelector("tbody");
 const panel = document.getElementById("admin-only");
 const notice = document.getElementById("notice");
 let generation = 0;
+const phoneSearch = document.getElementById("phoneSearch");
+const clearSearch = document.getElementById("clearSearch");
+
+function filterReservations(){
+  const keyword = phoneSearch.value.replace(/\D/g,"").slice(0,4);
+  phoneSearch.value = keyword;
+  for(const row of tbody.rows){
+    row.hidden = keyword !== "" &&
+      row.cells[1].textContent.trim() !== keyword;
+  }
+}
+
+phoneSearch.addEventListener("input",filterReservations);
+
+clearSearch.addEventListener("click",()=>{
+  phoneSearch.value = "";
+  filterReservations();
+});  
 
 function isAdmin(){
 return auth.currentUser?.uid === adminUID;
@@ -164,6 +187,7 @@ tbody.appendChild(row);
 });
 
 panel.hidden = false;
+filterReservations();  
 notice.textContent = "관리자 전용 · 전체 예약 "+snapshot.size+"건";
 
 }catch(error){
