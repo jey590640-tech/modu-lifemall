@@ -1,112 +1,274 @@
-
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>모두의 라이프몰 Firebase 상품 연결 시험</title>
+<title>모두의 라이프몰 상품 예약</title>
 <style>
+* { box-sizing: border-box; }
 body {
   font-family: Arial, sans-serif;
   background: #f5f7fa;
-  padding: 24px;
+  margin: 0;
+  padding: 20px;
+  color: #222;
 }
 main {
-  max-width: 600px;
+  max-width: 800px;
   margin: auto;
-  background: white;
-  padding: 24px;
-  border-radius: 12px;
 }
 h1 { color: #1768c4; }
+.product {
+  background: white;
+  padding: 24px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  border: 1px solid #ddd;
+}
+button {
+  background: #1768c4;
+  color: white;
+  border: 0;
+  padding: 12px 20px;
+  border-radius: 6px;
+  font-size: 16px;
+  cursor: pointer;
+}
+button:disabled {
+  background: #999;
+  cursor: default;
+}
+input {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin: 10px 0;
+  font-size: 16px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+}
+.total {
+  color: #1768c4;
+  font-weight: bold;
+}
 </style>
 </head>
 <body>
 <main>
 <h1>모두의 라이프몰</h1>
-<h2>Firebase 상품 연결 준비</h2>
-<p>시험용 페이지가 정상적으로 열렸습니다.</p>
-<p>현재 Firebase 데이터는 읽거나 변경하지 않습니다.</p>
-<p>상품 연결 기능은 다음 단계에서 추가합니다.</p>
-<button type="button">예약하기</button>
+<p>상품별 예약 시험</p>
+<div id="products">상품을 불러오는 중입니다.</div>
 </main>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  getDoc,
+  doc,
+  addDoc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
 const firebaseConfig = {
-apiKey: "AIzaSyBCCgUBCuVyV6foO-Fn36HxktnKytK7hcc", 
-authDomain: "modu-lifemall.firebaseapp.com",
-projectId: "modu-lifemall",
-storageBucket: "modu-lifemall.firebasestorage.app",  
-messagingSenderId: "292905385866",
-appId: "1:292905385866:web:0cc50da9d5ddb8bf02d273",  
+  apiKey: "AIzaSyBCCgUBCuVyV6foO-Fn36HxktnKytK7hcc",
+  authDomain: "modu-lifemall.firebaseapp.com",
+  projectId: "modu-lifemall",
+  storageBucket: "modu-lifemall.firebasestorage.app",
+  messagingSenderId: "292905385866",
+  appId: "1:292905385866:web:0cc50da9d5ddb8bf02d273"
 };
+
 const app = initializeApp(firebaseConfig);
-console.log("Firebase 초기화 완료"); 
-import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 const db = getFirestore(app);
-const productRef = collection(db, "products");
-const productSnap = await getDocs(productRef);
-console.log("상품 조회 결과:", productSnap.size);
+const auth = getAuth(app);
+const products = document.getElementById("products");
 
-let productPrice = 0;
-productPrice = Number(productSnap.docs[0].data().price);
-productSnap.forEach((item) => { const p = item.data();document.querySelector("main").dataset.stock = p.stock; document.querySelector("main").innerHTML = `<h2>${p.name}</h2><p>판매가격: ${Number(p.price).toLocaleString("ko-KR")}원</p><p>재고: ${p.stock}개</p><button type="button">예약하기</button>`; });
-const reservationForm = document.createElement("div");
-reservationForm.style.display = "none";
-document.querySelector("main").appendChild(reservationForm);  
-reservationForm.innerHTML = '<h3>예약자 정보 입력</h3><input placeholder="닉네임"><input placeholder="전화번호 끝 4자리"><input type="number" min="1" placeholder="수량"><button type="button">예약 확인</button>';  
-reservationForm.style.display = "block";
-reservationForm.style.display = "none";
-document.querySelector("main button").addEventListener("click", () => { reservationForm.style.display = "block"; });
-
-reservationForm.querySelector("button").addEventListener("click", () => {
-const quantity = Number(reservationForm.querySelector('input[type="number"]').value);
-if (!Number.isInteger(quantity) || quantity < 1 || quantity > Number(document.querySelector("main").dataset.stock)) {
-  alert("예약 수량은 1개부터 " +document.querySelector("main").dataset.stock + "개까지 입력해 주세요.");
-  return;
+function money(value) {
+  return Number(value).toLocaleString("ko-KR") + "원";
 }
-const nickname = reservationForm.querySelector('input[placeholder="닉네임"]').value.trim();
-if (!nickname) { alert("닉네임을 입력해 주세요."); return; }
-const phone4 = reservationForm.querySelector('input[placeholder="전화번호 끝 4자리"]').value.trim();
-if (!/^[0-9]{4}$/.test(phone4)) { alert("전화번호 끝 4자리를 숫자로 입력해 주세요."); return; }  
-const totalPrice = productPrice * quantity;
-const saveButton = reservationForm.querySelector("button");
-saveButton.disabled = true;
 
-(async () => {
-  try {
-    const { getAuth } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js");
-    const { addDoc, serverTimestamp } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js");
+function createProduct(item) {
+  const p = item.data();
+  const productId = item.id;
+  const price = Number(p.price);
+  const stock = Number(p.stock);
 
-    const auth = getAuth(app);
-    await auth.authStateReady();
+  if (
+    typeof p.name !== "string" ||
+    !Number.isSafeInteger(price) ||
+    price < 0 ||
+    !Number.isSafeInteger(stock) ||
+    stock < 0
+  ) return;
 
-    if (!auth.currentUser) {
-      alert("관리자 로그인 후 시험해 주세요.");
+  const card = document.createElement("section");
+  card.className = "product";
+
+  card.innerHTML = `
+    <h2 class="name"></h2>
+    <p class="price"></p>
+    <p class="stock"></p>
+    <button type="button" class="reserve">예약하기</button>
+
+    <div class="form" hidden>
+      <h3>예약자 정보 입력</h3>
+      <input class="nickname" placeholder="닉네임">
+      <input class="phone" placeholder="전화번호 끝 4자리"
+        inputmode="numeric" maxlength="4">
+      <input class="quantity" type="number"
+        min="1" step="1" placeholder="수량">
+      <p class="total">총금액: 0원</p>
+      <button type="button" class="save">예약 확인</button>
+    </div>
+  `;
+
+  card.querySelector(".name").textContent = p.name;
+  card.querySelector(".price").textContent =
+    "판매가격: " + money(price);
+  card.querySelector(".stock").textContent =
+    "등록 수량: " + stock + "개";
+
+  const reserve = card.querySelector(".reserve");
+  const form = card.querySelector(".form");
+  const nickname = card.querySelector(".nickname");
+  const phone = card.querySelector(".phone");
+  const quantity = card.querySelector(".quantity");
+  const total = card.querySelector(".total");
+  const save = card.querySelector(".save");
+
+  quantity.max = stock;
+
+  if (stock === 0) {
+    reserve.textContent = "예약 마감";
+    reserve.disabled = true;
+  }
+
+  reserve.addEventListener("click", () => {
+    form.hidden = !form.hidden;
+  });
+
+  phone.addEventListener("input", () => {
+    phone.value = phone.value.replace(/[^0-9]/g, "").slice(0, 4);
+  });
+
+  quantity.addEventListener("input", () => {
+    const q = Number(quantity.value);
+    total.textContent = "총금액: " +
+      money(Number.isInteger(q) && q > 0 ? price * q : 0);
+  });
+
+  save.addEventListener("click", async () => {
+    const customerName = nickname.value.trim();
+    const phoneLast4 = phone.value.trim();
+    const q = Number(quantity.value);
+
+    if (!customerName) {
+      alert("닉네임을 입력해 주세요.");
       return;
     }
 
-    const product = productSnap.docs[0].data();
+    if (!/^[0-9]{4}$/.test(phoneLast4)) {
+      alert("전화번호 끝 4자리를 숫자로 입력해 주세요.");
+      return;
+    }
 
-    await addDoc(collection(db, "reservations"), {
-      customerName: nickname,
-      phoneLast4: phone4,
-      productName: product.name,
-      productId: productSnap.docs[0].id,
-      quantity: quantity,
-      amount: totalPrice,
-      paymentStatus: "입금대기",
-      pickupStatus: "미수령",
-      createdAt: serverTimestamp()
-    });
+    if (!Number.isInteger(q) || q < 1 || q > stock) {
+      alert("예약 수량은 1개부터 " + stock + "개까지 입력해 주세요.");
+      return;
+    }
 
-    alert("예약 저장 완료! 총금액: " + totalPrice.toLocaleString("ko-KR") + "원");
+    save.disabled = true;
+
+    try {
+      await auth.authStateReady();
+
+      if (!auth.currentUser) {
+        alert("관리자 로그인 후 시험해 주세요.");
+        return;
+      }
+
+      const latest = await getDoc(doc(db, "products", productId));
+
+      if (!latest.exists()) {
+        alert("상품이 존재하지 않습니다.");
+        return;
+      }
+
+      const current = latest.data();
+
+      if (
+        current.name !== p.name ||
+        Number(current.price) !== price ||
+        Number(current.stock) !== stock
+      ) {
+        alert("상품 정보가 변경되었습니다. 새로고침 후 예약해 주세요.");
+        return;
+      }
+
+      const amount = price * q;
+
+      if (!Number.isSafeInteger(amount)) {
+        alert("예약 금액을 확인해 주세요.");
+        return;
+      }
+
+      await addDoc(collection(db, "reservations"), {
+        customerName: customerName,
+        phoneLast4: phoneLast4,
+        productName: p.name,
+        productId: productId,
+        quantity: q,
+        amount: amount,
+        paymentStatus: "입금대기",
+        pickupStatus: "미수령",
+        createdAt: serverTimestamp()
+      });
+
+      alert(
+        "예약 저장 완료!\n" +
+        "상품: " + p.name + "\n" +
+        "수량: " + q + "개\n" +
+        "총금액: " + money(amount)
+      );
+
+      nickname.value = "";
+      phone.value = "";
+      quantity.value = "";
+      total.textContent = "총금액: 0원";
+      form.hidden = true;
+
+    } catch (error) {
+      console.error(error);
+      alert("예약 저장 실패: 관리자 권한과 연결 상태를 확인해 주세요.");
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  products.appendChild(card);
+}
+
+async function loadProducts() {
+  try {
+    const snapshot = await getDocs(collection(db, "products"));
+    products.textContent = "";
+
+    snapshot.forEach(createProduct);
+
+    if (!products.children.length) {
+      products.textContent = "등록된 상품이 없습니다.";
+    }
   } catch (error) {
-    alert("예약 저장 실패: " + error.message);
-  } finally {
-    saveButton.disabled = false;
+    console.error(error);
+    products.textContent = "상품을 불러오지 못했습니다.";
   }
-})();});
-</script>  
+}
+
+loadProducts();
+</script>
 </body>
 </html>
