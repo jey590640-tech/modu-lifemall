@@ -196,9 +196,7 @@ const data = record.data();
 
 const name = String(data.productName || "상품명 미확인").trim() || "상품명 미확인";
 
-const key = data.productId
-? "id:"+String(data.productId)
-: "name:"+name;
+const key = "name:" + name;
 
 const quantity = Number(data.quantity);
 
