@@ -1,5 +1,4 @@
-
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -17,13 +16,42 @@ button{background:#1768bd;color:white;border:0;border-radius:6px;padding:9px;cur
 button:disabled{background:#999;cursor:default}
 .done{color:#16803c;font-weight:bold}
 .scroll{overflow-x:auto}
+.summary{background:#f0f7ff;padding:16px;border-radius:10px;margin-bottom:24px}
+.summary h2{margin-top:0;color:#1768bd}
+.summary table{background:white}
+.confirmed{color:#16803c;font-weight:bold}
+.pending{color:#b56a00;font-weight:bold}
 </style>
 </head>
 <body>
 <main>
 <h1>모두의 라이프몰 예약관리</h1>
 <p class="notice" id="notice">관리자 인증 확인 중입니다.</p>
+
 <div id="admin-only" hidden>
+
+<section class="summary">
+<h2>상품별 예약 및 발주 현황</h2>
+<p>입금 완료 수량만 확정 주문으로 집계합니다.</p>
+<p id="summaryNotice"></p>
+<div class="scroll">
+<table>
+<thead>
+<tr>
+<th>상품명</th>
+<th>전체 예약</th>
+<th>입금 확정</th>
+<th>미입금·미확인</th>
+<th>수령 완료</th>
+<th>입금 후 미수령</th>
+<th>입금 확인 금액</th>
+</tr>
+</thead>
+<tbody id="summaryBody"></tbody>
+</table>
+</div>
+</section>
+
 <h2>예약 현황</h2>
 <div style="margin-bottom:15px">
 <label for="statusFilter">예약 상태 검색</label>
@@ -34,13 +62,15 @@ button:disabled{background:#999;cursor:default}
 <option value="waiting">입금완료 후 미수령</option>
 <option value="picked">수령완료</option>
 </select>
-</div>  
+</div>
+
 <div style="margin-bottom:15px">
 <label for="phoneSearch">전화번호 끝 4자리 검색</label>
 <input id="phoneSearch" type="text" inputmode="numeric" maxlength="4" placeholder="예: 5678">
 <button id="clearSearch" type="button">전체보기</button>
 </div>
-  <div class="scroll">
+
+<div class="scroll">
 <table>
 <thead>
 <tr>
@@ -53,11 +83,12 @@ button:disabled{background:#999;cursor:default}
 <th>수령</th>
 </tr>
 </thead>
-<tbody></tbody>
+<tbody id="reservationBody"></tbody>
 </table>
 </div>
 </div>
 </main>
+
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -77,46 +108,50 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const adminUID = "VDBMg4PIuRZzvRLOjnzTmlqyhC22";
 const reservationsRef = collection(db,"reservations");
-const tbody = document.querySelector("tbody");
+
+const tbody = document.getElementById("reservationBody");
+const summaryBody = document.getElementById("summaryBody");
+const summaryNotice = document.getElementById("summaryNotice");
 const panel = document.getElementById("admin-only");
 const notice = document.getElementById("notice");
+
 let generation = 0;
+
 const phoneSearch = document.getElementById("phoneSearch");
 const clearSearch = document.getElementById("clearSearch");
-
 const statusFilter = document.getElementById("statusFilter");
 
 function filterReservations(){
-  const keyword = phoneSearch.value.replace(/\D/g,"").slice(0,4);
-  phoneSearch.value = keyword;
-  const status = statusFilter.value;
+const keyword = phoneSearch.value.replace(/\D/g,"").slice(0,4);
+phoneSearch.value = keyword;
+const status = statusFilter.value;
 
-  for(const row of tbody.rows){
-    const phone = row.cells[1].textContent.trim();
-    const paid = row.cells[5].textContent.trim() === "입금완료";
-    const picked = row.cells[6].textContent.trim() === "수령완료";
+for(const row of tbody.rows){
+const phone = row.cells[1].textContent.trim();
+const paid = row.dataset.paid === "true";
+const picked = row.dataset.picked === "true";
 
-    const phoneMatch = keyword === "" || phone === keyword;
+const phoneMatch = keyword === "" || phone === keyword;
 
-    const statusMatch =
-      status === "all" ||
-      (status === "unpaid" && !paid) ||
-      (status === "paid" && paid) ||
-      (status === "waiting" && paid && !picked) ||
-      (status === "picked" && picked);
+const statusMatch =
+status === "all" ||
+(status === "unpaid" && !paid) ||
+(status === "paid" && paid) ||
+(status === "waiting" && paid && !picked) ||
+(status === "picked" && picked);
 
-    row.hidden = !(phoneMatch && statusMatch);
-  }
+row.hidden = !(phoneMatch && statusMatch);
+}
 }
 
 phoneSearch.addEventListener("input",filterReservations);
 statusFilter.addEventListener("change",filterReservations);
 
 clearSearch.addEventListener("click",()=>{
-  phoneSearch.value = "";
-  statusFilter.value = "all";
-  filterReservations();
-});  
+phoneSearch.value = "";
+statusFilter.value = "all";
+filterReservations();
+});
 
 function isAdmin(){
 return auth.currentUser?.uid === adminUID;
@@ -133,6 +168,7 @@ function addButton(cell,label,action,disabled=false){
 const button = document.createElement("button");
 button.textContent = label;
 button.disabled = disabled;
+
 button.addEventListener("click",async()=>{
 button.disabled = true;
 try{
@@ -143,8 +179,123 @@ alert("처리 실패: "+error.message);
 button.disabled = disabled;
 }
 });
+
 cell.appendChild(document.createElement("br"));
 cell.appendChild(button);
+}
+
+function renderSummary(snapshot){
+summaryBody.replaceChildren();
+
+const products = new Map();
+let invalidQuantity = 0;
+let invalidAmount = 0;
+
+snapshot.forEach((record)=>{
+const data = record.data();
+
+const name = String(data.productName || "상품명 미확인").trim() || "상품명 미확인";
+
+const key = data.productId
+? "id:"+String(data.productId)
+: "name:"+name;
+
+const quantity = Number(data.quantity);
+
+const validQuantity =
+Number.isSafeInteger(quantity) && quantity > 0;
+
+const qty = validQuantity ? quantity : 0;
+
+if(!validQuantity){
+invalidQuantity++;
+}
+
+const paid = data.paymentStatus === "입금완료";
+const picked = data.pickupStatus === "수령완료";
+
+if(!products.has(key)){
+products.set(key,{
+name:name,
+total:0,
+paid:0,
+unpaid:0,
+picked:0,
+waiting:0,
+amount:0
+});
+}
+
+const item = products.get(key);
+
+item.total += qty;
+
+if(paid){
+item.paid += qty;
+
+if(typeof data.amount === "number" &&
+Number.isFinite(data.amount) &&
+data.amount > 0){
+item.amount += data.amount;
+}else{
+invalidAmount++;
+}
+
+if(!picked){
+item.waiting += qty;
+}
+
+}else{
+item.unpaid += qty;
+}
+
+if(picked){
+item.picked += qty;
+}
+});
+
+let totalConfirmed = 0;
+
+for(const item of products.values()){
+const row = document.createElement("tr");
+
+addCell(row,item.name);
+addCell(row,item.total.toLocaleString("ko-KR")+"개");
+
+const paidCell = addCell(row,item.paid.toLocaleString("ko-KR")+"개");
+paidCell.className = "confirmed";
+
+const unpaidCell = addCell(row,item.unpaid.toLocaleString("ko-KR")+"개");
+unpaidCell.className = "pending";
+
+addCell(row,item.picked.toLocaleString("ko-KR")+"개");
+addCell(row,item.waiting.toLocaleString("ko-KR")+"개");
+addCell(row,item.amount.toLocaleString("ko-KR")+"원");
+
+summaryBody.appendChild(row);
+totalConfirmed += item.paid;
+}
+
+if(products.size === 0){
+const row = document.createElement("tr");
+const cell = addCell(row,"등록된 예약이 없습니다.");
+cell.colSpan = 7;
+summaryBody.appendChild(row);
+}
+
+summaryNotice.textContent =
+"전체 상품 "+products.size+"종 · 입금 확정 수량 "+
+totalConfirmed.toLocaleString("ko-KR")+"개";
+
+if(invalidQuantity > 0){
+summaryNotice.textContent +=
+" · 수량 확인 필요 "+invalidQuantity+"건";
+}
+
+if(invalidAmount > 0){
+summaryNotice.textContent +=
+" · 입금 금액 확인 필요 "+invalidAmount+"건";
+}
 }
 
 async function changeStatus(ref,field,value,message){
@@ -153,11 +304,23 @@ if(!confirm(message)) return;
 
 await runTransaction(db,async(transaction)=>{
 const snapshot = await transaction.get(ref);
-if(!snapshot.exists()) throw new Error("예약정보가 없습니다.");
+
+if(!snapshot.exists()){
+throw new Error("예약정보가 없습니다.");
+}
+
 const data = snapshot.data();
 
-if(field === "pickupStatus" && data.paymentStatus !== "입금완료"){
+if(field === "pickupStatus" &&
+data.paymentStatus !== "입금완료"){
 throw new Error("입금확인이 먼저 필요합니다.");
+}
+
+if(field === "paymentStatus" &&
+(typeof data.amount !== "number" ||
+!Number.isFinite(data.amount) ||
+data.amount <= 0)){
+throw new Error("예약 금액을 확인해 주세요.");
 }
 
 transaction.update(ref,{[field]:value});
@@ -172,9 +335,12 @@ if(!isAdmin()) return;
 
 try{
 const snapshot = await getDocs(reservationsRef);
+
 if(!isAdmin() || current !== generation) return;
 
 tbody.replaceChildren();
+
+renderSummary(snapshot);
 
 snapshot.forEach((record)=>{
 const data = record.data();
@@ -184,10 +350,18 @@ addCell(row,data.customerName || "-");
 addCell(row,data.phoneLast4 || "-");
 addCell(row,data.productName || "-");
 addCell(row,data.quantity ?? "-");
-addCell(row,typeof data.amount === "number" ? data.amount.toLocaleString("ko-KR")+"원" : "-");
+
+addCell(row,
+typeof data.amount === "number"
+? data.amount.toLocaleString("ko-KR")+"원"
+: "-"
+);
 
 const paid = data.paymentStatus === "입금완료";
 const picked = data.pickupStatus === "수령완료";
+
+row.dataset.paid = String(paid);
+row.dataset.picked = String(picked);
 
 const paymentCell = addCell(row,data.paymentStatus || "미확인");
 
@@ -195,9 +369,13 @@ if(paid){
 paymentCell.className = "done";
 }else{
 addButton(paymentCell,"입금확인",()=>changeStatus(
-record.ref,"paymentStatus","입금완료",
+record.ref,
+"paymentStatus",
+"입금완료",
 "실제 입금 내역을 확인하셨습니까?"
-),typeof data.amount !== "number" || data.amount <= 0);
+),typeof data.amount !== "number" ||
+!Number.isFinite(data.amount) ||
+data.amount <= 0);
 }
 
 const pickupCell = addCell(row,data.pickupStatus || "미수령");
@@ -206,7 +384,9 @@ if(picked){
 pickupCell.className = "done";
 }else{
 addButton(pickupCell,"수령완료",()=>changeStatus(
-record.ref,"pickupStatus","수령완료",
+record.ref,
+"pickupStatus",
+"수령완료",
 "고객에게 상품을 전달하셨습니까?"
 ),!paid);
 }
@@ -215,13 +395,19 @@ tbody.appendChild(row);
 });
 
 panel.hidden = false;
-filterReservations();  
-notice.textContent = "관리자 전용 · 전체 예약 "+snapshot.size+"건";
+filterReservations();
+
+notice.textContent =
+"관리자 전용 · 전체 예약 "+snapshot.size+"건";
 
 }catch(error){
 if(current !== generation) return;
+
 panel.hidden = true;
 tbody.replaceChildren();
+summaryBody.replaceChildren();
+summaryNotice.textContent = "";
+
 notice.textContent = "예약 조회 실패: "+error.message;
 }
 }
@@ -230,6 +416,8 @@ onAuthStateChanged(auth,(user)=>{
 generation++;
 panel.hidden = true;
 tbody.replaceChildren();
+summaryBody.replaceChildren();
+summaryNotice.textContent = "";
 
 if(!user || user.uid !== adminUID){
 notice.textContent = "관리자 로그인이 필요합니다.";
