@@ -20,6 +20,7 @@ button:disabled{background:#999;cursor:default}
 .summary h2{margin-top:0;color:#1768bd}
 .summary table{background:white}
 .confirmed{color:#16803c;font-weight:bold}
+.cancelled{color:#a33;font-weight:bold}
 .pending{color:#b56a00;font-weight:bold}
 </style>
 </head>
@@ -32,7 +33,7 @@ button:disabled{background:#999;cursor:default}
 
 <section class="summary">
 <h2>상품별 예약 및 발주 현황</h2>
-<p>입금 완료 수량만 확정 주문으로 집계합니다.</p>
+<p>입금 완료 수량만 확정 주문으로 집계합니다. 예약취소는 집계에서 제외합니다.</p>
 <p id="summaryNotice"></p>
 <div class="scroll">
 <table>
@@ -57,6 +58,7 @@ button:disabled{background:#999;cursor:default}
 <label for="statusFilter">예약 상태 검색</label>
 <select id="statusFilter">
 <option value="all">전체 예약</option>
+<option value="cancelled">예약취소</option>
 <option value="unpaid">입금대기·미확인</option>
 <option value="paid">입금완료</option>
 <option value="waiting">입금완료 후 미수령</option>
@@ -135,10 +137,12 @@ const phoneMatch = keyword === "" || phone === keyword;
 
 const statusMatch =
 status === "all" ||
+(status === "cancelled" && row.dataset.cancelled === "true") ||
+(row.dataset.cancelled !== "true" && (
 (status === "unpaid" && !paid) ||
 (status === "paid" && paid) ||
 (status === "waiting" && paid && !picked) ||
-(status === "picked" && picked);
+(status === "picked" && picked)));
 
 row.hidden = !(phoneMatch && statusMatch);
 }
@@ -193,6 +197,8 @@ let invalidAmount = 0;
 
 snapshot.forEach((record)=>{
 const data = record.data();
+
+if(data.reservationStatus === "예약취소") return;
 
 const name = String(data.productName || "상품명 미확인").trim() || "상품명 미확인";
 
@@ -308,6 +314,7 @@ throw new Error("예약정보가 없습니다.");
 }
 
 const data = snapshot.data();
+if(data.reservationStatus === "예약취소") throw new Error("취소된 예약입니다.");
 
 if(field === "pickupStatus" &&
 data.paymentStatus !== "입금완료"){
@@ -358,6 +365,14 @@ typeof data.amount === "number"
 const paid = data.paymentStatus === "입금완료";
 const picked = data.pickupStatus === "수령완료";
 
+row.dataset.cancelled = String(data.reservationStatus === "예약취소");
+if(row.dataset.cancelled === "true"){
+const cell = addCell(row,"예약취소");
+cell.className = "cancelled";
+addCell(row,data.pickupStatus || "미수령");
+tbody.appendChild(row);
+return;
+}
 row.dataset.paid = String(paid);
 row.dataset.picked = String(picked);
 
@@ -396,7 +411,8 @@ panel.hidden = false;
 filterReservations();
 
 notice.textContent =
-"관리자 전용 · 전체 예약 "+snapshot.size+"건";
+"관리자 전용 · 전체 기록 "+snapshot.size+"건 · 유효 예약 "+
+snapshot.docs.filter(record=>record.data().reservationStatus !== "예약취소").length+"건";
 
 }catch(error){
 if(current !== generation) return;
