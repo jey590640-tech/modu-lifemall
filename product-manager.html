@@ -1,44 +1,247 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>모두의 라이프몰 - 상품관리 연습</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모두의 라이프몰 상품관리</title>
 <style>
-*{box-sizing:border-box}body{font-family:system-ui,'Malgun Gothic',sans-serif;background:#f4f7f6;color:#20312d;margin:0;padding:24px}main{max-width:880px;margin:auto}h1{font-size:26px}section{background:white;padding:22px;border-radius:14px;margin:18px 0;box-shadow:0 2px 10px #0001}.notice{background:#fff3d8;border-left:5px solid #e4a527;padding:12px;border-radius:6px}label{display:block;font-weight:650;margin-top:14px}input{width:100%;padding:12px;border:1px solid #b9c7c1;border-radius:8px;margin-top:5px;font-size:16px}button{border:0;border-radius:8px;padding:12px 18px;background:#08764f;color:white;font-weight:700;font-size:16px;cursor:pointer;margin-top:15px}.danger{background:#a83b3b}.small{font-size:13px;color:#54645f}.item{border-top:1px solid #dce5e0;padding:14px 0}.item strong{font-size:18px}.meta{line-height:1.8}#empty{color:#677}
+body{font-family:Arial,sans-serif;background:#f3f5f8;color:#222;padding:20px;margin:0}
+main{max-width:880px;margin:auto}
+h1,h2{color:#1768bd}
+section{background:white;padding:24px;border-radius:14px;margin:18px 0}
+label{display:block;font-weight:bold;margin-top:15px}
+input{box-sizing:border-box;width:100%;padding:12px;margin-top:5px;border:1px solid #bbb;border-radius:7px;font-size:16px}
+button{background:#1768bd;color:white;border:0;border-radius:7px;padding:12px;margin:12px 8px 0 0;cursor:pointer;font-size:16px}
+button:disabled{background:#999;cursor:default}
+.notice{background:#fff6e5;padding:15px;border-radius:8px}
+.item{border-top:1px solid #ddd;padding:16px 0;line-height:1.8}
+[hidden]{display:none!important}
 </style>
 </head>
-<body><main>
+<body>
+<main>
 <h1>모두의 라이프몰 상품관리</h1>
-<p class="notice"><strong>연습용 화면입니다.</strong> 등록한 상품은 이 브라우저에만 임시 저장됩니다. 고객 사이트, Firebase, 실제 예약·재고와 연결되지 않습니다. 이 페이지에는 실제 고객 개인정보를 입력하지 마세요.</p>
-<section><h2>연습 상품 등록</h2>
-<form id="form">
-<label>상품명<input name="name" required maxlength="100" placeholder="예: 달잠 베개 고급형"></label>
-<label>판매가격 (원)<input name="price" type="number" min="0" step="1" required></label>
-<label>판매 가능 수량 (개)<input name="stock" type="number" min="1" step="1" required></label>
-<label>예약 마감일<input name="deadline" type="date" required></label>
-<label>수령 시작일<input name="pickupStart" type="date" required></label>
-<label>수령 종료일<input name="pickupEnd" type="date" required></label>
-<button type="submit">연습 상품 등록</button>
-</form><p id="status" role="status"></p></section>
-<section><h2>등록한 연습 상품 <span id="count">(0개)</span></h2><div id="items"></div></section>
-<p class="small">보안 안내: 이 파일 자체에는 관리자 로그인 기능이 없습니다. GitHub Pages에 공개하면 누구나 페이지를 열 수 있으므로 실제 영업용 관리자 화면으로 사용하지 마세요.</p>
-</main>
-<script>
-(()=>{
-'use strict';
-const KEY='lifemall-product-manager-practice-v1';
-const form=document.getElementById('form');
-const status=document.getElementById('status');
-const items=document.getElementById('items');
-const count=document.getElementById('count');
-let products=[];
-try { const stored=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(stored))products=stored; } catch(e){status.textContent='저장된 연습 목록을 읽지 못했습니다.';}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(products));return true;}catch(e){status.textContent='브라우저 저장이 차단되었습니다.';return false;}};
-const line=(parent,text,cls)=>{const div=document.createElement('div');div.textContent=text;if(cls)div.className=cls;parent.appendChild(div);return div;};
-function render(){items.replaceChildren();count.textContent=`(${products.length}개)`;if(!products.length){line(items,'아직 등록한 연습 상품이 없습니다.','small');return;}
-products.forEach(p=>{const wrap=document.createElement('div');wrap.className='item';line(wrap,p.name,'name');wrap.firstChild.style.fontWeight='700';wrap.firstChild.style.fontSize='18px';line(wrap,`판매가격: ${Number(p.price).toLocaleString('ko-KR')}원 · 판매 가능 수량: ${p.stock}개`,'meta');line(wrap,`예약 마감: ${p.deadline} · 수령: ${p.pickupStart} ~ ${p.pickupEnd}`,'meta');const b=document.createElement('button');b.className='danger';b.type='button';b.textContent='연습 상품 삭제';b.addEventListener('click',()=>{if(!confirm('이 연습 상품을 삭제할까요?'))return;products=products.filter(x=>x.id!==p.id);save();render();});wrap.appendChild(b);items.appendChild(wrap);});}
-form.addEventListener('submit',e=>{e.preventDefault();const f=new FormData(form);const p=Object.fromEntries(f.entries());if(p.pickupStart>p.pickupEnd){status.textContent='수령 종료일은 시작일보다 빠를 수 없습니다.';return;}p.id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);products.unshift(p);if(save()){status.textContent='연습 상품을 등록했습니다. 이 브라우저에만 저장됩니다.';form.reset();}render();});
-render();
-})();
-</script></body></html>
+<p id="notice" class="notice">관리자 인증 확인 중입니다.</p>
 
+<div id="panel" hidden>
+<section>
+<h2 id="heading">신규 상품 등록</h2>
+<form id="form">
+<label>상품명
+<input name="name" required maxlength="100">
+</label>
+<label>판매가격 (원)
+<input name="price" type="number" min="1" step="1" required>
+</label>
+<label>판매 가능 수량 (개)
+<input name="stock" type="number" min="1" step="1" required>
+</label>
+<label>예약 마감일
+<input name="deadline" type="date" required>
+</label>
+<label>수령 시작일
+<input name="pickupStart" type="date" required>
+</label>
+<label>수령 종료일
+<input name="pickupEnd" type="date" required>
+</label>
+<button id="save" type="submit">상품 등록</button>
+<button id="reset" type="button">입력 초기화</button>
+</form>
+<p id="status" role="status"></p>
+</section>
+
+<section>
+<h2>등록 상품 목록</h2>
+<p id="count"></p>
+<div id="items"></div>
+</section>
+</div>
+</main>
+
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,collection,getDocs,addDoc,doc,updateDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const firebaseConfig = {
+apiKey:"AIzaSyBCCgUBCuVyV6foO-Fn36HxktnKytK7hcc",
+authDomain:"modu-lifemall.firebaseapp.com",
+projectId:"modu-lifemall",
+storageBucket:"modu-lifemall.firebasestorage.app",
+messagingSenderId:"292905385866",
+appId:"1:292905385866:web:0cc50da9d5ddb8bf02d273"
+};
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+const adminUID="VDBMg4PIuRZzvRLOjnzTmlqyhC22";
+const productsRef=collection(db,"products");
+
+const $=id=>document.getElementById(id);
+const form=$("form");
+const fields=form.elements;
+let editingId=null;
+let busy=false;
+let generation=0;
+
+function isAdmin(){
+return auth.currentUser?.uid===adminUID;
+}
+
+function resetForm(){
+form.reset();
+editingId=null;
+for(const key of ["name","price","stock"]){
+fields[key].readOnly=false;
+}
+$("heading").textContent="신규 상품 등록";
+$("save").textContent="상품 등록";
+}
+
+$("reset").onclick=()=>{
+if(!busy) resetForm();
+};
+
+function addLine(parent,value){
+const line=document.createElement("div");
+line.textContent=value;
+parent.appendChild(line);
+}
+
+async function loadProducts(){
+if(!isAdmin()) return;
+const current=generation;
+try{
+const snapshot=await getDocs(productsRef);
+if(!isAdmin()||current!==generation)return;
+
+$("items").replaceChildren();
+$("count").textContent="전체 상품 "+snapshot.size+"개";
+
+snapshot.forEach(record=>{
+const p=record.data();
+const item=document.createElement("div");
+item.className="item";
+
+const title=document.createElement("strong");
+title.textContent=p.name||"상품명 없음";
+item.appendChild(title);
+
+addLine(item,"판매가격: "+Number(p.price).toLocaleString("ko-KR")+"원");
+addLine(item,"판매 가능 수량: "+p.stock+"개");
+addLine(item,"예약 마감일: "+(p.deadline||"미설정"));
+addLine(item,"수령 기간: "+(p.pickupStart||"미설정")+" ~ "+(p.pickupEnd||"미설정"));
+
+const button=document.createElement("button");
+button.textContent="일정 수정";
+button.onclick=()=>{
+if(!isAdmin()||busy)return;
+editingId=record.id;
+
+for(const key of ["name","price","stock","deadline","pickupStart","pickupEnd"]){
+fields[key].value=p[key]??"";
+}
+for(const key of ["name","price","stock"]){
+fields[key].readOnly=true;
+}
+
+$("heading").textContent="상품 일정 수정";
+$("save").textContent="수정 저장";
+$("status").textContent="";
+window.scrollTo({top:0,behavior:"smooth"});
+};
+
+item.appendChild(button);
+$("items").appendChild(item);
+});
+
+}catch(error){
+if(current===generation&&isAdmin()){
+$("status").textContent="상품 조회 실패: "+error.message;
+}
+}
+}
+
+form.addEventListener("submit",async event=>{
+event.preventDefault();
+if(!isAdmin()||busy)return;
+
+const data={
+name:fields.name.value.trim(),
+price:Number(fields.price.value),
+stock:Number(fields.stock.value),
+deadline:fields.deadline.value,
+pickupStart:fields.pickupStart.value,
+pickupEnd:fields.pickupEnd.value
+};
+
+if(!data.name||
+!Number.isSafeInteger(data.price)||data.price<1||
+!Number.isSafeInteger(data.stock)||data.stock<1){
+$("status").textContent="상품명, 가격, 수량을 확인해 주세요.";
+return;
+}
+
+if(!data.deadline||!data.pickupStart||!data.pickupEnd||
+data.deadline>data.pickupStart||
+data.pickupStart>data.pickupEnd){
+$("status").textContent="예약 마감일과 수령 기간을 확인해 주세요.";
+return;
+}
+
+if(!confirm(editingId?"상품 일정을 수정하시겠습니까?":"신규 상품을 등록하시겠습니까?"))return;
+
+busy=true;
+$("save").disabled=true;
+const current=generation;
+
+try{
+if(editingId){
+await updateDoc(doc(db,"products",editingId),{
+deadline:data.deadline,
+pickupStart:data.pickupStart,
+pickupEnd:data.pickupEnd
+});
+}else{
+await addDoc(productsRef,data);
+}
+
+if(current!==generation||!isAdmin())return;
+
+$("status").textContent=editingId?"상품 일정 수정 완료":"상품 등록 완료";
+resetForm();
+await loadProducts();
+
+}catch(error){
+if(current===generation&&isAdmin()){
+$("status").textContent="저장 실패: "+error.message;
+}
+}finally{
+busy=false;
+$("save").disabled=false;
+}
+});
+
+onAuthStateChanged(auth,user=>{
+generation++;
+$("panel").hidden=true;
+$("items").replaceChildren();
+$("count").textContent="";
+$("status").textContent="";
+resetForm();
+
+if(!user||user.uid!==adminUID){
+$("notice").textContent="관리자 로그인이 필요합니다.";
+return;
+}
+
+$("notice").textContent="관리자 전용 · Firebase 상품관리";
+$("panel").hidden=false;
+loadProducts();
+});
+</script>
+</body>
+</html>
