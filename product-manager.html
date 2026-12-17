@@ -92,7 +92,7 @@ return auth.currentUser?.uid===adminUID;
 }
 
 function resetForm(){
-form.reset();
+HTMLFormElement.prototype.reset.call(form);
 editingId=null;
 for(const key of ["name","price","stock"]){
 fields[key].readOnly=false;
