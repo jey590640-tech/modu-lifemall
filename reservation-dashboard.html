@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -316,6 +316,13 @@ throw new Error("예약정보가 없습니다.");
 const data = snapshot.data();
 if(data.reservationStatus === "예약취소") throw new Error("취소된 예약입니다.");
 
+if(field === "reservationStatus" &&
+(value !== "예약취소" ||
+data.paymentStatus === "입금완료" ||
+data.pickupStatus === "수령완료")){
+throw new Error("입금 또는 수령이 완료된 예약은 취소할 수 없습니다.");
+}
+
 if(field === "pickupStatus" &&
 data.paymentStatus !== "입금완료"){
 throw new Error("입금확인이 먼저 필요합니다.");
@@ -389,6 +396,16 @@ record.ref,
 ),typeof data.amount !== "number" ||
 !Number.isFinite(data.amount) ||
 data.amount <= 0);
+}
+
+if(!paid && !picked){
+addButton(paymentCell,"예약취소",()=>changeStatus(
+record.ref,
+"reservationStatus",
+"예약취소",
+"실제 입금이 없는 예약인지 확인하셨습니까? 예약을 취소하면 기록은 보존되며 집계에서 제외됩니다."
+));
+paymentCell.lastElementChild.style.background = "#b42318";
 }
 
 const pickupCell = addCell(row,data.pickupStatus || "미수령");
