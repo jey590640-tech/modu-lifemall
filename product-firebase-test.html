@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -47,8 +47,12 @@ input {
   border: 1px solid #ccc;
   border-radius: 5px;
 }
-.total {
+.total, .remaining {
   color: #1768c4;
+  font-weight: bold;
+}
+.soldout {
+  color: #b42318;
   font-weight: bold;
 }
 </style>
@@ -56,7 +60,7 @@ input {
 <body>
 <main>
 <h1>모두의 라이프몰</h1>
-<p>상품별 예약 시험</p>
+<p>상품별 예약 및 재고 관리 시험</p>
 <div id="products">상품을 불러오는 중입니다.</div>
 </main>
 
@@ -91,7 +95,46 @@ function money(value) {
   return Number(value).toLocaleString("ko-KR") + "원";
 }
 
-function createProduct(item) {
+function today() {
+  return new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Seoul"
+  });
+}
+
+function isClosed(p) {
+  return Boolean(p.deadline && p.deadline < today());
+}
+
+async function getPaidQuantity(productId, productName) {
+  const snapshot = await getDocs(
+    collection(db, "reservations")
+  );
+
+  let count = 0;
+
+  snapshot.forEach(item => {
+    const r = item.data();
+
+    if (r.reservationStatus === "예약취소") return;
+    if (r.paymentStatus !== "입금완료") return;
+
+    const matches = r.productId
+      ? r.productId === productId
+      : r.productName === productName;
+
+    if (!matches) return;
+
+    const q = Number(r.quantity);
+
+    if (Number.isSafeInteger(q) && q > 0) {
+      count += q;
+    }
+  });
+
+  return count;
+}
+
+async function createProduct(item) {
   const p = item.data();
   const productId = item.id;
   const price = Number(p.price);
@@ -100,10 +143,13 @@ function createProduct(item) {
   if (
     typeof p.name !== "string" ||
     !Number.isSafeInteger(price) ||
-    price < 0 ||
+    price <= 0 ||
     !Number.isSafeInteger(stock) ||
     stock < 0
   ) return;
+
+  const paid = await getPaidQuantity(productId, p.name);
+  const remaining = Math.max(0, stock - paid);
 
   const card = document.createElement("section");
   card.className = "product";
@@ -112,14 +158,17 @@ function createProduct(item) {
     <h2 class="name"></h2>
     <p class="price"></p>
     <p class="stock"></p>
-<p class="deadline"></p>
-<p class="pickup"></p>
+    <p class="paid"></p>
+    <p class="remaining"></p>
+    <p class="deadline"></p>
+    <p class="pickup"></p>
     <button type="button" class="reserve">예약하기</button>
 
     <div class="form" hidden>
       <h3>예약자 정보 입력</h3>
       <input class="nickname" placeholder="닉네임">
-      <input class="phone" placeholder="전화번호 끝 4자리"
+      <input class="phone"
+        placeholder="전화번호 끝 4자리"
         inputmode="numeric" maxlength="4">
       <input class="quantity" type="number"
         min="1" step="1" placeholder="수량">
@@ -129,16 +178,26 @@ function createProduct(item) {
   `;
 
   card.querySelector(".name").textContent = p.name;
+
   card.querySelector(".price").textContent =
     "판매가격: " + money(price);
+
   card.querySelector(".stock").textContent =
     "등록 수량: " + stock + "개";
+
+  card.querySelector(".paid").textContent =
+    "입금 확정 수량: " + paid + "개";
+
+  card.querySelector(".remaining").textContent =
+    "남은 판매 가능 수량: " + remaining + "개";
+
   card.querySelector(".deadline").textContent =
     "예약 마감일: " + (p.deadline || "미설정");
 
   card.querySelector(".pickup").textContent =
     "수령 기간: " + (p.pickupStart || "미설정") +
     " ~ " + (p.pickupEnd || "미설정");
+
   const reserve = card.querySelector(".reserve");
   const form = card.querySelector(".form");
   const nickname = card.querySelector(".nickname");
@@ -147,9 +206,13 @@ function createProduct(item) {
   const total = card.querySelector(".total");
   const save = card.querySelector(".save");
 
-  quantity.max = stock;
+  quantity.max = remaining;
 
-  if (stock === 0 || (p.deadline && p.deadline < new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Seoul"}))) {
+  if (remaining === 0) {
+    reserve.textContent = "매진";
+    reserve.disabled = true;
+    card.querySelector(".remaining").classList.add("soldout");
+  } else if (isClosed(p)) {
     reserve.textContent = "예약 마감";
     reserve.disabled = true;
   }
@@ -164,8 +227,9 @@ function createProduct(item) {
 
   quantity.addEventListener("input", () => {
     const q = Number(quantity.value);
+
     total.textContent = "총금액: " +
-      money(Number.isInteger(q) && q > 0 ? price * q : 0);
+      money(Number.isSafeInteger(q) && q > 0 ? price * q : 0);
   });
 
   save.addEventListener("click", async () => {
@@ -183,8 +247,8 @@ function createProduct(item) {
       return;
     }
 
-    if (!Number.isInteger(q) || q < 1 || q > stock) {
-      alert("예약 수량은 1개부터 " + stock + "개까지 입력해 주세요.");
+    if (!Number.isSafeInteger(q) || q < 1 || q > remaining) {
+      alert("예약 가능 수량은 최대 " + remaining + "개입니다.");
       return;
     }
 
@@ -198,7 +262,9 @@ function createProduct(item) {
         return;
       }
 
-      const latest = await getDoc(doc(db, "products", productId));
+      const latest = await getDoc(
+        doc(db, "products", productId)
+      );
 
       if (!latest.exists()) {
         alert("상품이 존재하지 않습니다.");
@@ -212,7 +278,28 @@ function createProduct(item) {
         Number(current.price) !== price ||
         Number(current.stock) !== stock
       ) {
-        alert("상품 정보가 변경되었습니다. 새로고침 후 예약해 주세요.");
+        alert("상품 정보가 변경되었습니다. 새로고침해 주세요.");
+        return;
+      }
+
+      if (isClosed(current)) {
+        alert("예약이 마감되었습니다.");
+        await loadProducts();
+        return;
+      }
+
+      const latestPaid = await getPaidQuantity(
+        productId, p.name
+      );
+
+      const latestRemaining = Math.max(
+        0, Number(current.stock) - latestPaid
+      );
+
+      if (q > latestRemaining) {
+        alert("현재 예약 가능 수량은 " +
+          latestRemaining + "개입니다.");
+        await loadProducts();
         return;
       }
 
@@ -239,14 +326,11 @@ function createProduct(item) {
         "예약 저장 완료!\n" +
         "상품: " + p.name + "\n" +
         "수량: " + q + "개\n" +
-        "총금액: " + money(amount)
+        "총금액: " + money(amount) + "\n" +
+        "입금 확인 후 판매 가능 수량에 반영됩니다."
       );
 
-      nickname.value = "";
-      phone.value = "";
-      quantity.value = "";
-      total.textContent = "총금액: 0원";
-      form.hidden = true;
+      await loadProducts();
 
     } catch (error) {
       console.error(error);
@@ -261,17 +345,34 @@ function createProduct(item) {
 
 async function loadProducts() {
   try {
-    const snapshot = await getDocs(collection(db, "products"));
+    await auth.authStateReady();
+
+    if (!auth.currentUser) {
+      products.textContent =
+        "관리자 로그인 후 시험해 주세요.";
+      return;
+    }
+
+    products.textContent = "상품을 불러오는 중입니다.";
+
+    const snapshot = await getDocs(
+      collection(db, "products")
+    );
+
     products.textContent = "";
 
-    snapshot.forEach(createProduct);
+    for (const item of snapshot.docs) {
+      await createProduct(item);
+    }
 
     if (!products.children.length) {
       products.textContent = "등록된 상품이 없습니다.";
     }
+
   } catch (error) {
     console.error(error);
-    products.textContent = "상품을 불러오지 못했습니다.";
+    products.textContent =
+      "상품을 불러오지 못했습니다. 관리자 권한을 확인해 주세요.";
   }
 }
 
