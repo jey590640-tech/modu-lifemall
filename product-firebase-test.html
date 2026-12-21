@@ -149,7 +149,7 @@ function createProduct(item) {
 
   quantity.max = stock;
 
-  if (stock === 0) {
+  if (stock === 0 || (p.deadline && p.deadline < new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Seoul"}))) {
     reserve.textContent = "예약 마감";
     reserve.disabled = true;
   }
