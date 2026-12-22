@@ -334,7 +334,52 @@ if(field === "paymentStatus" &&
 data.amount <= 0)){
 throw new Error("예약 금액을 확인해 주세요.");
 }
+if(field === "paymentStatus"){
+  if(value !== "입금완료"){
+    throw new Error("잘못된 입금 상태입니다.");
+  }
 
+  if(data.paymentStatus === "입금완료"){
+    return;
+  }
+
+  const products = await getDocs(collection(db,"products"));
+  const matches = products.docs.filter(p =>
+    data.productId
+      ? p.id === data.productId
+      : p.data().name === data.productName
+  );
+
+  if(matches.length !== 1){
+    throw new Error("상품 정보를 확인해 주세요.");
+  }
+
+  const productRef = matches[0].ref;
+  const productSnap = await transaction.get(productRef);
+
+  if(!productSnap.exists()){
+    throw new Error("상품이 없습니다.");
+  }
+
+  const product = productSnap.data();
+  const qty = data.quantity;
+  const stock = product.stock;
+  const confirmed = product.confirmedQuantity;
+
+  if(!Number.isSafeInteger(qty) || qty <= 0 ||
+     !Number.isSafeInteger(stock) || stock < 0 ||
+     !Number.isSafeInteger(confirmed) || confirmed < 0){
+    throw new Error("재고 정보를 확인해 주세요.");
+  }
+
+  if(qty > stock - confirmed){
+    throw new Error("재고 부족: 입금 확정이 불가능합니다.");
+  }
+
+  transaction.update(productRef,{
+    confirmedQuantity: confirmed + qty
+  });
+}
 transaction.update(ref,{[field]:value});
 });
 
