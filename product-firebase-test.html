@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -55,27 +56,46 @@ input {
   color: #b42318;
   font-weight: bold;
 }
+.notice {
+  background: #fff6df;
+  padding: 14px;
+  border-radius: 8px;
+  margin-bottom: 18px;
+  line-height: 1.6;
+}
 </style>
 </head>
 <body>
 <main>
 <h1>모두의 라이프몰</h1>
-<p>상품별 예약 및 재고 관리 시험</p>
+<p>특가상품 예약 안내</p>
+
+<div class="notice">
+예약 신청만으로 주문이 확정되지는 않습니다.
+입금 확인 후 주문이 확정됩니다.
+현재는 시스템 시험 운영 중입니다.
+실제 입금은 하지 마세요.
+</div>
+
 <div id="products">상품을 불러오는 중입니다.</div>
 </main>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
 import {
   getFirestore,
   collection,
   getDocs,
-  getDoc,
+  getDocFromServer,
   doc,
   addDoc,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  getAuth
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBCCgUBCuVyV6foO-Fn36HxktnKytK7hcc",
@@ -89,6 +109,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
+
 const products = document.getElementById("products");
 
 function money(value) {
@@ -105,40 +126,26 @@ function isClosed(p) {
   return Boolean(p.deadline && p.deadline < today());
 }
 
-async function getPaidQuantity(productId, productName) {
-  const snapshot = await getDocs(
-    collection(db, "reservations")
+function validStock(p) {
+  return (
+    Number.isSafeInteger(p.stock) &&
+    p.stock >= 0 &&
+    Number.isSafeInteger(p.confirmedQuantity) &&
+    p.confirmedQuantity >= 0 &&
+    p.confirmedQuantity <= p.stock
   );
-
-  let count = 0;
-
-  snapshot.forEach(item => {
-    const r = item.data();
-
-    if (r.reservationStatus === "예약취소") return;
-    if (r.paymentStatus !== "입금완료") return;
-
-    const matches = r.productId
-      ? r.productId === productId
-      : r.productName === productName;
-
-    if (!matches) return;
-
-    const q = Number(r.quantity);
-
-    if (Number.isSafeInteger(q) && q > 0) {
-      count += q;
-    }
-  });
-
-  return count;
 }
 
-async function createProduct(item) {
+function remainingStock(p) {
+  if (!validStock(p)) return 0;
+  return p.stock - p.confirmedQuantity;
+}
+
+function createProduct(item) {
   const p = item.data();
   const productId = item.id;
-  const price = Number(p.price);
-  const stock = Number(p.stock);
+  const price = p.price;
+  const stock = p.stock;
 
   if (
     typeof p.name !== "string" ||
@@ -148,8 +155,8 @@ async function createProduct(item) {
     stock < 0
   ) return;
 
-  const paid = await getPaidQuantity(productId, p.name);
-  const remaining = Math.max(0, stock - paid);
+  const ready = validStock(p);
+  const remaining = remainingStock(p);
 
   const card = document.createElement("section");
   card.className = "product";
@@ -162,18 +169,34 @@ async function createProduct(item) {
     <p class="remaining"></p>
     <p class="deadline"></p>
     <p class="pickup"></p>
-    <button type="button" class="reserve">예약하기</button>
+
+    <button type="button" class="reserve">
+      예약하기
+    </button>
 
     <div class="form" hidden>
       <h3>예약자 정보 입력</h3>
-      <input class="nickname" placeholder="닉네임">
+
+      <input class="nickname"
+        placeholder="닉네임"
+        maxlength="40">
+
       <input class="phone"
         placeholder="전화번호 끝 4자리"
-        inputmode="numeric" maxlength="4">
-      <input class="quantity" type="number"
-        min="1" step="1" placeholder="수량">
+        inputmode="numeric"
+        maxlength="4">
+
+      <input class="quantity"
+        type="number"
+        min="1"
+        step="1"
+        placeholder="수량">
+
       <p class="total">총금액: 0원</p>
-      <button type="button" class="save">예약 확인</button>
+
+      <button type="button" class="save">
+        예약 확인
+      </button>
     </div>
   `;
 
@@ -186,17 +209,23 @@ async function createProduct(item) {
     "등록 수량: " + stock + "개";
 
   card.querySelector(".paid").textContent =
-    "입금 확정 수량: " + paid + "개";
+    ready
+    ? "입금 확정 수량: " + p.confirmedQuantity + "개"
+    : "입금 확정 수량: 확인 중";
 
   card.querySelector(".remaining").textContent =
-    "남은 판매 가능 수량: " + remaining + "개";
+    ready
+    ? "남은 판매 가능 수량: " + remaining + "개"
+    : "재고 확인 중입니다.";
 
   card.querySelector(".deadline").textContent =
     "예약 마감일: " + (p.deadline || "미설정");
 
   card.querySelector(".pickup").textContent =
-    "수령 기간: " + (p.pickupStart || "미설정") +
-    " ~ " + (p.pickupEnd || "미설정");
+    "수령 기간: " +
+    (p.pickupStart || "미설정") +
+    " ~ " +
+    (p.pickupEnd || "미설정");
 
   const reserve = card.querySelector(".reserve");
   const form = card.querySelector(".form");
@@ -208,10 +237,17 @@ async function createProduct(item) {
 
   quantity.max = remaining;
 
-  if (remaining === 0) {
+  if (!ready) {
+    reserve.textContent = "재고 확인 중";
+    reserve.disabled = true;
+
+  } else if (remaining === 0) {
     reserve.textContent = "매진";
     reserve.disabled = true;
-    card.querySelector(".remaining").classList.add("soldout");
+
+    card.querySelector(".remaining")
+      .classList.add("soldout");
+
   } else if (isClosed(p)) {
     reserve.textContent = "예약 마감";
     reserve.disabled = true;
@@ -222,14 +258,23 @@ async function createProduct(item) {
   });
 
   phone.addEventListener("input", () => {
-    phone.value = phone.value.replace(/[^0-9]/g, "").slice(0, 4);
+    phone.value = phone.value
+      .replace(/[^0-9]/g, "")
+      .slice(0, 4);
   });
 
   quantity.addEventListener("input", () => {
     const q = Number(quantity.value);
+    const amount = price * q;
 
-    total.textContent = "총금액: " +
-      money(Number.isSafeInteger(q) && q > 0 ? price * q : 0);
+    total.textContent =
+      "총금액: " +
+      money(
+        Number.isSafeInteger(q) &&
+        q > 0 &&
+        Number.isSafeInteger(amount)
+        ? amount : 0
+      );
   });
 
   save.addEventListener("click", async () => {
@@ -237,17 +282,21 @@ async function createProduct(item) {
     const phoneLast4 = phone.value.trim();
     const q = Number(quantity.value);
 
-    if (!customerName) {
-      alert("닉네임을 입력해 주세요.");
+    if (!customerName || customerName.length > 40) {
+      alert("닉네임을 확인해 주세요.");
       return;
     }
 
     if (!/^[0-9]{4}$/.test(phoneLast4)) {
-      alert("전화번호 끝 4자리를 숫자로 입력해 주세요.");
+      alert("전화번호 끝 4자리를 입력해 주세요.");
       return;
     }
 
-    if (!Number.isSafeInteger(q) || q < 1 || q > remaining) {
+    if (
+      !Number.isSafeInteger(q) ||
+      q < 1 ||
+      q > remaining
+    ) {
       alert("예약 가능 수량은 최대 " + remaining + "개입니다.");
       return;
     }
@@ -257,12 +306,7 @@ async function createProduct(item) {
     try {
       await auth.authStateReady();
 
-      if (!auth.currentUser) {
-        alert("관리자 로그인 후 시험해 주세요.");
-        return;
-      }
-
-      const latest = await getDoc(
+      const latest = await getDocFromServer(
         doc(db, "products", productId)
       );
 
@@ -275,10 +319,17 @@ async function createProduct(item) {
 
       if (
         current.name !== p.name ||
-        Number(current.price) !== price ||
-        Number(current.stock) !== stock
+        current.price !== price ||
+        current.stock !== stock
       ) {
-        alert("상품 정보가 변경되었습니다. 새로고침해 주세요.");
+        alert("상품 정보가 변경되었습니다.");
+        await loadProducts();
+        return;
+      }
+
+      if (!validStock(current)) {
+        alert("재고 확인 중입니다.");
+        await loadProducts();
         return;
       }
 
@@ -288,17 +339,15 @@ async function createProduct(item) {
         return;
       }
 
-      const latestPaid = await getPaidQuantity(
-        productId, p.name
-      );
-
-      const latestRemaining = Math.max(
-        0, Number(current.stock) - latestPaid
-      );
+      const latestRemaining =
+        remainingStock(current);
 
       if (q > latestRemaining) {
-        alert("현재 예약 가능 수량은 " +
-          latestRemaining + "개입니다.");
+        alert(
+          "현재 예약 가능 수량은 " +
+          latestRemaining + "개입니다."
+        );
+
         await loadProducts();
         return;
       }
@@ -310,31 +359,40 @@ async function createProduct(item) {
         return;
       }
 
-      await addDoc(collection(db, "reservations"), {
-        customerName: customerName,
-        phoneLast4: phoneLast4,
-        productName: p.name,
-        productId: productId,
-        quantity: q,
-        amount: amount,
-        paymentStatus: "입금대기",
-        pickupStatus: "미수령",
-        createdAt: serverTimestamp()
-      });
+      await addDoc(
+        collection(db, "reservations"),
+        {
+          customerName: customerName,
+          phoneLast4: phoneLast4,
+          productName: p.name,
+          productId: productId,
+          quantity: q,
+          amount: amount,
+          paymentStatus: "입금대기",
+          pickupStatus: "미수령",
+          createdAt: serverTimestamp()
+        }
+      );
 
       alert(
         "예약 저장 완료!\n" +
         "상품: " + p.name + "\n" +
         "수량: " + q + "개\n" +
         "총금액: " + money(amount) + "\n" +
-        "입금 확인 후 판매 가능 수량에 반영됩니다."
+        "입금 확인 후 주문이 확정됩니다."
       );
 
       await loadProducts();
 
     } catch (error) {
       console.error(error);
-      alert("예약 저장 실패: 관리자 권한과 연결 상태를 확인해 주세요.");
+
+      if (error.code === "permission-denied") {
+        alert("현재는 예약 시험 운영 기간입니다. 일반 고객 예약은 아직 준비 중입니다.");
+      } else {
+        alert("예약 저장 결과를 확인하지 못했습니다. 중복 예약 방지를 위해 관리자에게 문의해 주세요.");
+      }
+
     } finally {
       save.disabled = false;
     }
@@ -347,13 +405,8 @@ async function loadProducts() {
   try {
     await auth.authStateReady();
 
-    if (!auth.currentUser) {
-      products.textContent =
-        "관리자 로그인 후 시험해 주세요.";
-      return;
-    }
-
-    products.textContent = "상품을 불러오는 중입니다.";
+    products.textContent =
+      "상품을 불러오는 중입니다.";
 
     const snapshot = await getDocs(
       collection(db, "products")
@@ -362,17 +415,19 @@ async function loadProducts() {
     products.textContent = "";
 
     for (const item of snapshot.docs) {
-      await createProduct(item);
+      createProduct(item);
     }
 
     if (!products.children.length) {
-      products.textContent = "등록된 상품이 없습니다.";
+      products.textContent =
+        "등록된 상품이 없습니다.";
     }
 
   } catch (error) {
     console.error(error);
+
     products.textContent =
-      "상품을 불러오지 못했습니다. 관리자 권한을 확인해 주세요.";
+      "상품을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
   }
 }
 
