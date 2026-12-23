@@ -94,7 +94,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 import {
-  getAuth
+  getAuth, signInAnonymously
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -305,6 +305,9 @@ function createProduct(item) {
 
     try {
       await auth.authStateReady();
+      if (!auth.currentUser) {
+  await signInAnonymously(auth);
+}
 
       const latest = await getDocFromServer(
         doc(db, "products", productId)
